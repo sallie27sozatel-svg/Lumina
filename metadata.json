@@ -1,0 +1,6 @@
+{
+  "name": "SpanshFS — Rust Native Filesystem for Spansh Systems",
+  "description": "Pure Rust native filesystem materializer and FUSE virtual mount crate for streaming https://downloads.spansh.co.uk/systems.json.gz into the running directory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
