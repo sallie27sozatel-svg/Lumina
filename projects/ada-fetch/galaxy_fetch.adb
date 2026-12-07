@@ -4,6 +4,8 @@ with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Text_IO;
 with GNAT.OS_Lib;
+with Interfaces;
+with Native_Curl;
 
 procedure Galaxy_Fetch is
    use Ada.Command_Line;
@@ -42,20 +44,12 @@ procedure Galaxy_Fetch is
    function A (S : String) return String_Access is (new String'(S));
 
    procedure Download is
-      Common : constant Argument_List :=
-        (A ("--disable"), A ("--fail"), A ("--location"),
-         A ("--proto"), A ("=https"), A ("--proto-redir"), A ("=https"),
-         A ("--globoff"), A ("--connect-timeout"), A ("30"),
-         A ("--speed-limit"), A ("1024"), A ("--speed-time"), A ("120"),
-         A ("--output"), A (Part_Name));
+      Offset : Interfaces.Integer_64 := 0;
    begin
       if Mode = Resume_Hash then
-         Run ("curl", Common & Argument_List'
-              (A ("--continue-at"), A ("-"), A ("--url"), A (URL)));
-      else
-         Run ("curl", Common & Argument_List'
-              (A ("--retry"), A ("3"), A ("--url"), A (URL)));
+         Offset := Interfaces.Integer_64 (Size (Part_Name));
       end if;
+      Native_Curl.Download (URL, Part_Name, Offset);
    end Download;
 
    function Hex_Digest (S : String) return Boolean is
