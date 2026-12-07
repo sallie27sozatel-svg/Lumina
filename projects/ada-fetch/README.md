@@ -1,28 +1,25 @@
-# Lumina Galaxy Fetch — Ada prototype v0.1
+# Lumina Galaxy Fetch — native Ada/libcurl v0.2
 
-Portable command-line acquisition of the full compressed Galaxy JSON archive, not the smaller systems-only dump. The configured endpoint is https://downloads.spansh.co.uk/galaxy.json.gz (confirm availability before a large run). No production download is performed by this project or by its creation.
+Acquires the compressed full Galaxy JSON archive. Configured URL: https://downloads.spansh.co.uk/galaxy.json.gz (confirm endpoint before a large run). Fedora and FreeBSD are target platforms; no FUSE, systemd or external curl executable. Native libcurl (7.85.0+) provides HTTPS. Ada owns handle initialization/cleanup, file lifecycle, response checking and resume offset. A minimal C bridge uses the installed curl.h for typed calls to the variadic curl_easy_setopt/getinfo ABI instead of hard-coded option numbers. gzip, openssl and ln remain external integrity/publication utilities. GNAT.OS_Lib is compiler-specific but supported on both targets subject to toolchain availability.
 
-## Build and run
-Requires GNAT (Ada 2012 or newer), curl, gzip, openssl and POSIX ln. Fedora and FreeBSD are target platforms; compiler/runtime package availability must be checked on each. No FUSE, systemd, Linux-only syscall or database dependency. GNAT.OS_Lib is compiler-specific, but supports both targets when built with a compatible GNAT runtime.
-
+## Build
+Requires GNAT, a C compiler, pkg-config, libcurl headers and library, gzip, OpenSSL, POSIX ln. Use compatible toolchains on the target platform. No root privileges required.
 ```sh
-gnatmake -gnat2012 -gnata -O2 galaxy_fetch.adb
-./galaxy_fetch /path/to/existing/archive-directory
+cc -std=c11 -Wall -Wextra $(pkg-config --cflags libcurl) -c curl_bridge.c -o curl_bridge.o
+gnatmake -gnat2012 -gnata -O2 galaxy_fetch.adb -largs curl_bridge.o $(pkg-config --libs libcurl)
+sh test.sh
 ```
 
-Use a trusted dedicated destination directory, owned by the operator, on a filesystem supporting hard links (e.g. ZFS). Never run as root. The program acquires a cooperative lock directory, downloads to galaxy.json.gz.part, validates gzip, then publishes via a same-directory hard link and unlinks the partial. Existing archives and partial files are not overwritten by a fresh run. A crash may leave a lock; inspect processes and files before removing a stale empty lock. Publication is atomic for cooperating readers, but not a guarantee of power-loss durability (fsync not implemented).
-
-For a known independently obtained SHA-256 digest:
+## Run (only after tests)
 ```sh
+./galaxy_fetch /path/to/existing/archive-directory
 ./galaxy_fetch /path/to/archive --sha256 EXPECTED_64_HEX
 ./galaxy_fetch /path/to/archive --resume EXPECTED_64_HEX
 ./galaxy_fetch /path/to/archive --verify EXPECTED_64_HEX
 ```
-Resume is explicit and requires the trusted expected digest of the intended snapshot, because a rolling URL can change between attempts. A mismatch retains the partial for investigation. If the server rejects byte-range resumption, do not force it; archive the partial and start fresh. --verify checks an existing complete partial without network transfer. Without an expected digest, a fresh transfer can only establish successful HTTP transfer and gzip integrity, not publisher authenticity or snapshot identity. Do not assume Spansh publishes a digest without verifying.
+Use a trusted dedicated directory, cooperative mkdir lock, same-directory partial archive, and same-directory hard-link publication without replacement. A crash may leave a lock; inspect before removing it. Existing archive/partial refused on fresh start. Resume uses signed 64-bit offset and accepts only HTTP 206 for positive offsets; final expected SHA-256 required before publication. Fresh accepts HTTP 200. No retry loop; a failure retains partial. --verify checks local partial without network. Expected digest must independently identify intended snapshot; gzip integrity alone does not authenticate the publisher. No fsync guarantee or disk-space preflight yet. No auto-decompression of HTTP content; write binary archive directly through libcurl default writer. HTTPS only, redirect HTTPS only, TLS verification enabled, connection and low-speed limits; installed trust store required. Network/TLS/range correctness needs actual integration tests. Single-transfer process; not thread-safe concurrent global lifecycle. No 4–8–4 fetching: parser is separate.
 
-## Model and next steps
-Network transfer is one streaming connection. The theoretical lower bound is compressed bytes / sustained effective network bytes per second; gzip validation and optional SHA-256 add sequential read passes. On 1 Gbps nominal link the ceiling is 125 MB/s before overhead; real throughput is unmeasured. No 4–8–4 here: parallel pipeline belongs in the separate decompression/parser/index stage. Do not read the full archive into RAM. curl and gzip use bounded streaming, but no measured RAM cap or full archive timing yet.
+## Verification
+The C bridge compiled against libcurl 8.10.1 with warnings treated as errors and passed a negative-offset and HTTPS-only rejection test without network or output bytes. GNAT frontend not available in creation environment. Ada binding, offline integration script and FreeBSD build have not been executed. No throughput measurements or production download. test.sh replaces the previous mock curl script and deliberately avoids all real network calls. For future live tests use a controlled HTTPS fixture and verify successful 200/206, range rejection, truncation, disk-full and changed-snapshot handling. References: https://curl.se/libcurl/c/curl_easy_setopt.html and https://curl.se/libcurl/c/CURLOPT_RESUME_FROM_LARGE.html.
 
-Future v0.2: GNAT/SPARK pure state-machine contracts, authenticated snapshot metadata, disk-space preflight, fsync/publication durability, controlled range/resume tests, optional libcurl Ada binding, FreeBSD and Fedora build/fixture checks. No automatic download schedule, no deletion of prior snapshots, no changes to the existing SpanshFS code.
-
-Status: Ada source drafted and statically inspected; GNAT compiler not available in creation environment, so no build or end-to-end Ada test claimed. Test with tiny synthetic fixtures and mock curl before live transfer. Read curl docs https://curl.se/docs/manpage.html for resume, HTTPS and retry behavior. KISS. Show work. Preserve evidence.
+KISS. Show work. Preserve evidence.
